@@ -1,0 +1,119 @@
+diff --git a/apps/desktop/scripts/electron-builder-config.mjs b/apps/desktop/scripts/electron-builder-config.mjs
+index 3d820102e0..155244de16 100644
+--- a/apps/desktop/scripts/electron-builder-config.mjs
++++ b/apps/desktop/scripts/electron-builder-config.mjs
+@@ -198,7 +198,7 @@ export function createElectronBuilderConfig(
+     },
+     beforePack: async context => {
+       await verifySharedTextureAddons(fileURLToPath(new URL('..', import.meta.url)), { platform: resolvedPlatform, arch: resolvedArch })
+-      const office = await officePackageDirectories(buildPaths.dsh, { platform: resolvedPlatform, arch: resolvedArch })
++      const office = await officePackageDirectories(buildPaths.dsh, { platform: resolvedPlatform, arch: resolvedArch }, 'wasm')
+       const patterns = office.map(directory => `**/${relative(buildPaths.dsh, directory).split(sep).join('/')}/**/*`)
+       const existing = context.packager.config.asarUnpack ?? []
+       context.packager.config.asarUnpack = [...(typeof existing === 'string' ? [existing] : existing), ...patterns]
+diff --git a/apps/desktop/scripts/prepare-dsh.ts b/apps/desktop/scripts/prepare-dsh.ts
+index 5f40833337..71730dd3f5 100644
+--- a/apps/desktop/scripts/prepare-dsh.ts
++++ b/apps/desktop/scripts/prepare-dsh.ts
+@@ -36,7 +36,6 @@ import { desktopTargetPlatform, resolveDesktopBuildTarget, resolveDesktopTargetB
+ import { buildNativePackages, verifyNativePackages } from './native-package-builds.mjs'
+ import { desktopRuntimeFileExclusion } from './runtime-file-policy.ts'
+ import { verifyWindowsCuaHelper } from './verify-windows-cua-helper.ts'
+-import { selectOfficeEngine } from '../../../scripts/libreoffice-packages.mjs'
+ 
+ const APP_ROOT = resolve(import.meta.dirname, '..')
+ const BUILD_PATHS = resolveDesktopTargetBuildPaths()
+@@ -144,14 +143,17 @@ async function main(): Promise<void> {
+     const targetName = resolveDesktopBuildTarget()
+     const target = desktopTargetPlatform(targetName)
+     const modules = join(BUILD_ROOT, 'node_modules')
+-    const officeManifest = JSON.parse(readFileSync(join(modules, '@deepseek-ai/libreoffice-kit/package.json'), 'utf8'))
+-    const officeEngine = selectOfficeEngine(officeManifest, target)
++    const officeEngine = 'wasm'
+     mkdirSync(DSH_OUTPUT_ROOT, { recursive: true })
+     await packagingStep(process.env.DSH_DESKTOP_PACKAGING_RUN_DIR, 'runtime:materialize-modules', async () => {
+       cpSync(modules, join(DSH_OUTPUT_ROOT, 'node_modules'), {
+         recursive: true, dereference: true,
+         filter: source => desktopRuntimeFileExclusion(relative(modules, source), target, officeEngine) === undefined,
+       })
++      const wasmPackage = 'node_modules/@deepseek-ai/libreoffice-kit-wasm'
++      cpSync(resolve(APP_ROOT, '../..', wasmPackage), join(DSH_OUTPUT_ROOT, wasmPackage), {
++        recursive: true, dereference: true,
++      })
+     })
+     writeFileSync(join(DSH_OUTPUT_ROOT, 'package.json'), `${JSON.stringify({
+       name: '@deepseek-ai/dsh-desktop-runtime', private: true, version: release.version, type: 'module',
+diff --git a/apps/desktop/tests/windows-asar-unpack.spec.ts b/apps/desktop/tests/windows-asar-unpack.spec.ts
+index 3c44444a0b..f19144cebd 100644
+--- a/apps/desktop/tests/windows-asar-unpack.spec.ts
++++ b/apps/desktop/tests/windows-asar-unpack.spec.ts
+@@ -82,7 +82,7 @@ async function fixture(external: boolean) {
+   await writeFile(join(source, 'node_modules', 'foo', '$xarchy.binary'), 'neighbor')
+   for (const [name, manifest] of [
+     ['@deepseek-ai/libreoffice-kit', { name: '@deepseek-ai/libreoffice-kit', optionalDependencies: { '@deepseek-ai/libreoffice-kit-win32-x64': '0.0.4' }, dependencies: { 'office-codec': '1' } }],
+-    ['@deepseek-ai/libreoffice-kit-win32-x64', { name: '@deepseek-ai/libreoffice-kit-win32-x64' }],
++    ['@deepseek-ai/libreoffice-kit-wasm', { name: '@deepseek-ai/libreoffice-kit-wasm' }],
+     ['office-codec', { name: 'office-codec' }],
+   ] as const) {
+     const directory = join(source, 'node_modules', name)
+@@ -269,24 +269,20 @@ it.each([false, true])('unpacks platform ripgrep executables with external sourc
+   }
+ })
+ 
+-it.each([false, true])('keeps the complete Office engine outside ASAR with external source=%s', async (external) => {
++it.each([false, true])('keeps the WASM Office engine outside ASAR with external source=%s', async (external) => {
+   const input = await fixture(external)
+-  const engine = join('node_modules', '@deepseek-ai', 'libreoffice-kit-win32-x64')
+-  const files = ['package.json', 'prebuilds.json', 'bin/dsoffice', 'program/registry/main.xcd']
++  const engine = join('node_modules', '@deepseek-ai', 'libreoffice-kit-wasm')
++  const files = ['package.json', 'prebuilds.json', 'assets/dsoffice.wasm', 'assets/dsoffice.cjs', 'assets/dsoffice.data']
+   for (const file of files) {
+     const path = join(input.source, engine, file)
+     await mkdir(dirname(path), { recursive: true })
+     await writeFile(path, '{}')
+   }
+-  const wasm = join(input.source, 'node_modules/@deepseek-ai/libreoffice-kit-wasm/package.json')
+-  await mkdir(dirname(wasm), { recursive: true })
+-  await writeFile(wasm, '{}')
+   const config = unsignedWindowsConfig('com.example.office', input.source)
+   input.config.asarUnpack = [...config.asarUnpack]
+   await config.beforePack(input.context)
+   await packageFixture(input)
+   const archive = await readAsar(join(input.resources, 'app.asar'))
+-  expect(archive.getFile(join('dsh', 'node_modules', '@deepseek-ai', 'libreoffice-kit-wasm', 'package.json')).unpacked).not.toBe(true)
+   for (const name of ['@deepseek-ai/libreoffice-kit', 'office-codec']) {
+     expect(archive.getFile(join('dsh', 'node_modules', name, 'cli.js')).unpacked).toBe(true)
+   }
+diff --git a/scripts/libreoffice-packages.d.mts b/scripts/libreoffice-packages.d.mts
+index 3acbaedc7a..27bd53387f 100644
+--- a/scripts/libreoffice-packages.d.mts
++++ b/scripts/libreoffice-packages.d.mts
+@@ -13,6 +13,7 @@ export function selectOfficeEngine(manifest: { optionalDependencies?: Record<str
+  * Return absolute package directories inside the installed project, rejecting an incomplete closure.
+  * @param staging - Symlink-free installed Node project.
+  * @param target - Distribution platform and CPU.
++ * @param engine - Use the WASM engine when specified. Omission selects the native target.
+  * @returns Installed package directories.
+  */
+-export function officePackageDirectories(staging: string, target: { platform: string; arch: string }): Promise<string[]>
++export function officePackageDirectories(staging: string, target: { platform: string; arch: string }, engine?: 'wasm'): Promise<string[]>
+diff --git a/scripts/libreoffice-packages.mjs b/scripts/libreoffice-packages.mjs
+index 46682136cd..1f75748c76 100644
+--- a/scripts/libreoffice-packages.mjs
++++ b/scripts/libreoffice-packages.mjs
+@@ -25,12 +25,13 @@ export function selectOfficeEngine(manifest, target) {
+  * Find every required package, retaining its installed dependency resolution and target engine.
+  * @param {string} staging - Symlink-free installed Node project.
+  * @param {{ platform: string, arch: string }} target - Distribution platform and CPU.
++ * @param {'wasm'} [engine] - Include the WASM engine when assembling a portable Office runtime.
+  * @returns {Promise<string[]>} Absolute package directories; rejects missing dependencies and paths outside staging.
+  */
+-export async function officePackageDirectories(staging, target) {
++export async function officePackageDirectories(staging, target, engine) {
+   const entry = join(staging, 'node_modules', '@deepseek-ai', 'libreoffice-kit')
+   const manifest = JSON.parse(await readFile(join(entry, 'package.json'), 'utf8'))
+-  const engineName = `@deepseek-ai/libreoffice-kit-${selectOfficeEngine(manifest, target)}`
++  const engineName = `@deepseek-ai/libreoffice-kit-${engine ?? selectOfficeEngine(manifest, target)}`
+   const packages = new Set()
+ 
+   /** @param {string} packageDirectory - Installed package directory. */
