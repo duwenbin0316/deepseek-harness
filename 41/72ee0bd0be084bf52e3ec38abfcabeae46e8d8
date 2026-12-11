@@ -1,0 +1,14 @@
+.github/workflows/build-dsh-wasm-base.yml
+  h_232f42819e46fd 61-63
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "4172ee0bd0be084bf52e3ec38abfcabeae46e8d8",
+  "prompts": {},
+  "humans": {
+    "h_232f42819e46fd": {
+      "author": "杜文斌 <duwenbin@duwenbindeMacBook-Pro.local>"
+    }
+  }
+}
