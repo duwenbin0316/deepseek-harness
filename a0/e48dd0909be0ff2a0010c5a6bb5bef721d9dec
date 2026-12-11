@@ -1,0 +1,24 @@
+.github/workflows/build-dsh-wasm-base.yml
+  h_232f42819e46fd 1-138
+README.md
+  h_232f42819e46fd 1-19
+patches/.gitattributes
+  h_232f42819e46fd 1
+patches/alpha4.patch
+  h_232f42819e46fd 1-119
+patches/apply.mjs
+  h_232f42819e46fd 1-236
+patches/electron-asar.patch
+  h_232f42819e46fd 1-15
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "a0e48dd0909be0ff2a0010c5a6bb5bef721d9dec",
+  "prompts": {},
+  "humans": {
+    "h_232f42819e46fd": {
+      "author": "杜文斌 <duwenbin@duwenbindeMacBook-Pro.local>"
+    }
+  }
+}
