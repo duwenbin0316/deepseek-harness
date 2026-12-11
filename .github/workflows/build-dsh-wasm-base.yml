@@ -1,6 +1,8 @@
 name: Build DSH Windows WASM Base (.exe)
 
 on:
+  push:
+    branches: [main]
   workflow_dispatch:
     inputs:
       dsh_commit:
