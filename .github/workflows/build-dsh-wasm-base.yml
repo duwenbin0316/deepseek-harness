@@ -58,6 +58,9 @@ jobs:
         run: |
           $ErrorActionPreference = "Stop"
           pnpm install --frozen-lockfile
+          $electronInstall = node -e "console.log(require('node:module').createRequire('C:/s/apps/desktop/package.json').resolve('electron/install.js'))"
+          Write-Host "Running Electron binary installer: $electronInstall"
+          node $electronInstall
 
       - name: Download & verify @deepseek-ai/libreoffice-kit-wasm@0.2.4
         shell: pwsh
