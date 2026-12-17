@@ -6,9 +6,9 @@ on:
   workflow_dispatch:
     inputs:
       dsh_commit:
-        description: "Official deepseek-harness commit SHA (default: dsh-v0.2.3-alpha.4)"
+        description: "Official deepseek-harness commit SHA (default: dsh-v0.3.0-rc.3)"
         required: false
-        default: "da0d9842537f4ce472691d53ad9467eaa5a0b0a8"
+        default: "181d6850adc0aee018af2e4d66def7f42f23e3be"
       compression_level:
         description: "NSIS/7z compression level (0-9, default 3 for fast build)"
         required: false
@@ -45,7 +45,7 @@ jobs:
       - name: Clone official deepseek-harness into short path C:\s
         shell: pwsh
         env:
-          DSH_COMMIT: ${{ inputs.dsh_commit || 'da0d9842537f4ce472691d53ad9467eaa5a0b0a8' }}
+          DSH_COMMIT: ${{ inputs.dsh_commit || '181d6850adc0aee018af2e4d66def7f42f23e3be' }}
         run: |
           $ErrorActionPreference = "Stop"
           if (Test-Path C:\s) { Remove-Item -Recurse -Force C:\s }
@@ -125,19 +125,19 @@ jobs:
           New-Item -ItemType Directory -Force -Path $outDir | Out-Null
           $exes = Get-ChildItem -Path $artifacts -Filter "*.exe" -File
           if ($exes.Count -ne 1) { throw "Expected 1 .exe in $artifacts, found $($exes.Count)" }
-          $target = Join-Path $outDir "dsh-0.2.3-alpha.4-win-x64-wasm-unsigned.exe"
+          $target = Join-Path $outDir "dsh-0.3.0-rc.3-win-x64-wasm-unsigned.exe"
           Copy-Item -LiteralPath $exes[0].FullName -Destination $target
           $hash = (Get-FileHash -LiteralPath $target -Algorithm SHA256).Hash.ToLowerInvariant()
           $sizeMB = [math]::Round((Get-Item $target).Length / 1MB, 2)
-          "$hash  dsh-0.2.3-alpha.4-win-x64-wasm-unsigned.exe" | Set-Content -Path (Join-Path $outDir "SHA256SUMS.txt") -Encoding utf8
+          "$hash  dsh-0.3.0-rc.3-win-x64-wasm-unsigned.exe" | Set-Content -Path (Join-Path $outDir "SHA256SUMS.txt") -Encoding utf8
           Write-Host "Built: $target ($sizeMB MiB)"
           Write-Host "SHA-256: $hash"
 
       - name: Upload WASM base installer artifact
         uses: actions/upload-artifact@v4
         with:
-          name: dsh-0.2.3-alpha.4-win-x64-wasm-unsigned
+          name: dsh-0.3.0-rc.3-win-x64-wasm-unsigned
           path: |
-            out/dsh-0.2.3-alpha.4-win-x64-wasm-unsigned.exe
+            out/dsh-0.3.0-rc.3-win-x64-wasm-unsigned.exe
             out/SHA256SUMS.txt
           retention-days: 30
