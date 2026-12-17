@@ -11,7 +11,25 @@ import { parseArgs } from 'node:util'
 const engineName = '@deepseek-ai/libreoffice-kit-wasm'
 // Official 0.2.4 tarball's prebuilds.json pins the hashes of the shipped assets.
 const manifestDigest = '679dbee48c18a2f66f595142ed7019d382d303f66b5f7fdd3f81218ca6526b4f'
-const usage = 'node apply.mjs [--check | --check-build | --check-package <win-unpacked>] <DSH 0.2.3-alpha.4 源码根目录>'
+// The JavaScript Kit and the WASM engine are versioned independently.
+const releases = new Map([
+  ['0.2.3-alpha.4', { kitVersion: '0.2.4', patch: 'alpha4.patch' }],
+  ['0.3.0-rc.3', { kitVersion: '0.2.5', patch: 'rc3.patch' }],
+])
+const usage = 'node apply.mjs [--check | --check-build | --check-package <win-unpacked>] <DSH 源码根目录>'
+
+function sourceRelease(root) {
+  const { name, version } = JSON.parse(readFileSync(join(root, 'package.json'), 'utf8'))
+  if (name !== '@deepseek-ai/dsh-root') throw new Error(`需要 DSH 源码根目录，当前为 ${name}@${version}。`)
+  const release = releases.get(version)
+  if (!release) throw new Error(`Office WASM 不支持 DSH 版本 ${version}，仅支持 ${[...releases.keys()].join('、')}。`)
+  const provider = JSON.parse(readFileSync(join(root, 'packages/document/office-kit/package.json'), 'utf8'))
+  const declared = provider.dependencies?.['@deepseek-ai/libreoffice-kit']
+  if (declared !== release.kitVersion) {
+    throw new Error(`DSH ${version} 需要 Office Kit ${release.kitVersion}，源码声明为 ${declared}。`)
+  }
+  return release
+}
 
 async function main() {
   const { values, positionals } = parseArgs({
@@ -22,10 +40,7 @@ async function main() {
   if (positionals.length !== 1 || [values.check, values['check-build'], values['check-package']].filter(Boolean).length > 1) throw new Error(usage)
 
   const root = realpathSync(positionals[0])
-  const { name, version } = JSON.parse(readFileSync(join(root, 'package.json'), 'utf8'))
-  if (name !== '@deepseek-ai/dsh-root' || version !== '0.2.3-alpha.4') {
-    throw new Error(`需要 DSH 0.2.3-alpha.4 源码根目录，当前为 ${name}@${version}。`)
-  }
+  const release = sourceRelease(root)
 
   if (values['check-package']) {
     await checkPackage(root, realpathSync(values['check-package']))
@@ -43,7 +58,7 @@ async function main() {
   }
 
   const pending = []
-  for (const file of ['alpha4.patch', 'electron-asar.patch']) {
+  for (const file of [release.patch, 'electron-asar.patch']) {
     const patch = readFileSync(new URL(file, import.meta.url), 'utf8').replace(/\r\n/g, '\n')
     const check = apply(patch, '--check')
     if (check.status === 0) pending.push(patch)
@@ -62,7 +77,7 @@ async function main() {
     if (result.status !== 0) throw new Error(result.stderr.trim() || 'git apply 执行失败。')
   }
   console.log('Office WASM 补丁已就绪，开始验证。')
-  await checkBuild(root)
+  await checkBuild(root, release.kitVersion)
 }
 
 async function verifyEngine(dir) {
@@ -79,7 +94,17 @@ async function verifyEngine(dir) {
   }
 }
 
-async function checkBuild(root) {
+// discoverRuntime() reports the Kit version. verifyEngine separately checks the engine files.
+function verifyWasmRuntime(runtime, kitVersion) {
+  if (runtime?.backend !== 'wasm' || runtime.version !== kitVersion) {
+    throw new Error(`需要 Office Kit ${kitVersion} 使用 WASM，实际为 ${runtime?.version} / ${runtime?.backend}。`)
+  }
+}
+
+async function checkBuild(root, kitVersion) {
+  const provider = createRequire(join(root, 'packages/document/office-kit/package.json'))
+  const installed = provider('@deepseek-ai/libreoffice-kit/package.json').version
+  if (installed !== kitVersion) throw new Error(`需要 Office Kit ${kitVersion}，当前安装的是 ${installed}。`)
   const dir = join(root, 'node_modules', engineName)
   await verifyEngine(dir)
   const desktop = createRequire(join(root, 'apps/desktop/package.json'))
@@ -109,7 +134,7 @@ async function checkBuild(root) {
   } finally {
     await rm(temp, { recursive: true, force: true, maxRetries: 3 })
   }
-  console.log('PASS Office WASM 0.2.4：补丁、引擎文件、Electron 归档读取、Word/PPT 转 PDF、Excel 重算已验证。')
+  console.log(`PASS Office WASM 0.2.4 / Kit ${kitVersion}，已验证补丁、引擎文件、Electron 归档读取、Word/PPT 转 PDF 和 Excel 重算。`)
 }
 
 // Inspect both the ASAR index and the physical WASM assets shipped by electron-builder.
@@ -142,6 +167,7 @@ async function checkPackage(root, application) {
 
 // Electron opens the temporary archive with the same resolver used by the desktop Office service.
 async function probeArchive(root, out, resources) {
+  const { kitVersion } = sourceRelease(root)
   const desktop = createRequire(join(root, 'apps/desktop/package.json'))
   const expected = desktop('electron/package.json').version
   if (process.versions.electron !== expected) throw new Error(`预检需使用构建依赖的 Electron ${expected}，实际为 ${process.versions.electron}。`)
@@ -156,7 +182,7 @@ async function probeArchive(root, out, resources) {
       await ctx.plugin(OfficeKit, { outputDirectory: resolve(out, 'office-output') })
       const service = ctx.officeKit
       const selected = await service.discoverRuntime()
-      if (selected?.backend !== 'wasm' || selected.version !== '0.2.4') throw new Error('打包后的 DSH Office 服务未选中 WASM 0.2.4。')
+      verifyWasmRuntime(selected, kitVersion)
       function source(key, bytes) {
         return { key, version: '1', bytes: bytes.length, read: async () => ({ bytes, version: '1' }) }
       }
@@ -180,7 +206,7 @@ async function probeArchive(root, out, resources) {
   const { createEnginePackageResolver } = await import(pathToFileURL(join(root, 'packages/document/office-kit/src/locate.ts')).href)
   const options = { resolveEnginePackage: createEnginePackageResolver(join(out, 'app.asar', 'package.json')) }
   const runtime = await kit.discoverRuntime(options)
-  if (runtime.backend !== 'wasm' || runtime.version !== '0.2.4') throw new Error('Office Kit 未选中 WASM 0.2.4。')
+  verifyWasmRuntime(runtime, kitVersion)
   const converter = await kit.createConverter(options)
   try {
     for (const ext of ['docx', 'pptx']) {
