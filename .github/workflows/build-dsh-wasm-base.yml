@@ -6,9 +6,9 @@ on:
   workflow_dispatch:
     inputs:
       dsh_commit:
-        description: "Official deepseek-harness commit SHA (default: dsh-v0.3.0-rc.3)"
+        description: "Official deepseek-harness commit SHA (default: dsh-v0.3.0-rc.4)"
         required: false
-        default: "181d6850adc0aee018af2e4d66def7f42f23e3be"
+        default: "22a53e17f6b4c38096bfa655da76c46f2f9887b3"
       compression_level:
         description: "NSIS/7z compression level (0-9, default 3 for fast build)"
         required: false
@@ -45,7 +45,7 @@ jobs:
       - name: Clone official deepseek-harness into short path C:\s
         shell: pwsh
         env:
-          DSH_COMMIT: ${{ inputs.dsh_commit || '181d6850adc0aee018af2e4d66def7f42f23e3be' }}
+          DSH_COMMIT: ${{ inputs.dsh_commit || '22a53e17f6b4c38096bfa655da76c46f2f9887b3' }}
         run: |
           $ErrorActionPreference = "Stop"
           if (Test-Path C:\s) { Remove-Item -Recurse -Force C:\s }
@@ -117,6 +117,7 @@ jobs:
           node "${{ github.workspace }}\patches\apply.mjs" --check-package "$unpacked" "C:\s"
 
       - name: Collect output .exe and SHA-256
+        id: collect
         shell: pwsh
         run: |
           $ErrorActionPreference = "Stop"
@@ -125,19 +126,22 @@ jobs:
           New-Item -ItemType Directory -Force -Path $outDir | Out-Null
           $exes = Get-ChildItem -Path $artifacts -Filter "*.exe" -File
           if ($exes.Count -ne 1) { throw "Expected 1 .exe in $artifacts, found $($exes.Count)" }
-          $target = Join-Path $outDir "dsh-0.3.0-rc.3-win-x64-wasm-unsigned.exe"
+          $version = (Get-Content -LiteralPath "C:\s\package.json" -Raw | ConvertFrom-Json).version
+          $baseName = "dsh-$version-win-x64-wasm-unsigned"
+          $target = Join-Path $outDir "${baseName}.exe"
           Copy-Item -LiteralPath $exes[0].FullName -Destination $target
           $hash = (Get-FileHash -LiteralPath $target -Algorithm SHA256).Hash.ToLowerInvariant()
           $sizeMB = [math]::Round((Get-Item $target).Length / 1MB, 2)
-          "$hash  dsh-0.3.0-rc.3-win-x64-wasm-unsigned.exe" | Set-Content -Path (Join-Path $outDir "SHA256SUMS.txt") -Encoding utf8
+          "$hash  ${baseName}.exe" | Set-Content -Path (Join-Path $outDir "SHA256SUMS.txt") -Encoding utf8
+          "name=$baseName" >> $env:GITHUB_OUTPUT
           Write-Host "Built: $target ($sizeMB MiB)"
           Write-Host "SHA-256: $hash"
 
       - name: Upload WASM base installer artifact
         uses: actions/upload-artifact@v4
         with:
-          name: dsh-0.3.0-rc.3-win-x64-wasm-unsigned
+          name: ${{ steps.collect.outputs.name }}
           path: |
-            out/dsh-0.3.0-rc.3-win-x64-wasm-unsigned.exe
+            out/${{ steps.collect.outputs.name }}.exe
             out/SHA256SUMS.txt
           retention-days: 30

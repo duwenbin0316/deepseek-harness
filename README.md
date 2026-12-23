@@ -1,6 +1,14 @@
 # dsh-win-wasm-builder
 
-仅包含纯开源构建脚本与补丁（无任何企业内部插件或模板），用于通过 GitHub Actions 免费 `windows-latest` 托管机编译 DeepSeek Harness `0.2.3-alpha.4` 的 Windows x64 Office WASM 0.2.4 内层桌面安装包。
+仅包含开源构建脚本与补丁，无企业内部插件或模板。GitHub Actions 使用 `windows-2022` 构建 Windows x64 桌面基础安装包，内置 Office WASM 0.2.4。
+
+推送到 `main` 或手动运行时默认构建 `0.3.0-rc.4`。手动运行时可在 `dsh_commit` 填入下表中的官方源码提交号。RC.4 和 RC.3 共用 `rc3.patch`。
+
+| DSH 版本 | 官方源码提交号 |
+| --- | --- |
+| `0.3.0-rc.4`（默认） | `22a53e17f6b4c38096bfa655da76c46f2f9887b3` |
+| `0.3.0-rc.3` | `181d6850adc0aee018af2e4d66def7f42f23e3be` |
+| `0.2.3-alpha.4` | `da0d9842537f4ce472691d53ad9467eaa5a0b0a8` |
 
 ## 使用步骤
 
@@ -11,9 +19,9 @@
    git push -u origin main
    ```
 2. 打开 GitHub 仓库的 **Actions** 页 → 选中 **Build DSH Windows WASM Base (.exe)** → 点右上角 **Run workflow**。
-3. 等待构建完成（约 10–15 分钟），在页面底部 **Artifacts** 下载 `dsh-0.2.3-alpha.4-win-x64-wasm-unsigned` 并解压得到 `dsh-0.2.3-alpha.4-win-x64-wasm-unsigned.exe`。
+3. 构建完成后，在页面底部 **Artifacts** 下载对应版本的 `dsh-<版本>-win-x64-wasm-unsigned`，解压得到同名 `.exe` 和 `SHA256SUMS.txt`。
 4. 回到 Mac 的 `dsh-work-enterprise` 目录，16 秒把全部企业插件和配置封进去：
    ```bash
    cd /Users/duwenbin/Code/dsh-work-enterprise
-   node apps/installer-win/scripts/build-win.mjs --official-exe ~/Downloads/dsh-0.2.3-alpha.4-win-x64-wasm-unsigned.exe
+   node apps/installer-win/scripts/build-win.mjs --official-exe ~/Downloads/dsh-0.3.0-rc.4-win-x64-wasm-unsigned.exe
    ```
