@@ -6,9 +6,9 @@ on:
   workflow_dispatch:
     inputs:
       dsh_commit:
-        description: "Official deepseek-harness commit SHA (default: dsh-v0.3.0-rc.4)"
+        description: "Official deepseek-harness commit SHA (default: dsh-v0.4.0-rc.2)"
         required: false
-        default: "22a53e17f6b4c38096bfa655da76c46f2f9887b3"
+        default: "29eacede0b60be1d4943f53ab40854d55a207ffd"
       compression_level:
         description: "NSIS/7z compression level (0-9, default 3 for fast build)"
         required: false
@@ -45,7 +45,7 @@ jobs:
       - name: Clone official deepseek-harness into short path C:\s
         shell: pwsh
         env:
-          DSH_COMMIT: ${{ inputs.dsh_commit || '22a53e17f6b4c38096bfa655da76c46f2f9887b3' }}
+          DSH_COMMIT: ${{ inputs.dsh_commit || '29eacede0b60be1d4943f53ab40854d55a207ffd' }}
         run: |
           $ErrorActionPreference = "Stop"
           if (Test-Path C:\s) { Remove-Item -Recurse -Force C:\s }
@@ -53,6 +53,13 @@ jobs:
           git -C C:\s fetch --depth 1 origin $env:DSH_COMMIT
           git -C C:\s checkout --detach $env:DSH_COMMIT
           git -C C:\s log -1 --oneline
+
+      - name: Set up .NET 10 for Windows desktop helpers
+        uses: actions/setup-dotnet@v5.4.0
+        env:
+          DOTNET_INSTALL_DIR: ${{ runner.tool_cache }}/dotnet
+        with:
+          dotnet-version: '10.0.x'
 
       - name: Install DSH workspace dependencies
         shell: pwsh

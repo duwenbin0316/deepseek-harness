@@ -16,6 +16,7 @@ const releases = new Map([
   ['0.2.3-alpha.4', { kitVersion: '0.2.4', patch: 'alpha4.patch' }],
   ['0.3.0-rc.3', { kitVersion: '0.2.5', patch: 'rc3.patch' }],
   ['0.3.0-rc.4', { kitVersion: '0.2.5', patch: 'rc3.patch' }],
+  ['0.4.0-rc.2', { kitVersion: '0.2.5', patch: 'rc3.patch' }],
 ])
 const usage = 'node apply.mjs [--check | --check-build | --check-package <win-unpacked>] <DSH 源码根目录>'
 

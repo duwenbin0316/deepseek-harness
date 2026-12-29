@@ -15,9 +15,7 @@ diff --git a/apps/desktop/scripts/prepare-dsh.ts b/apps/desktop/scripts/prepare-
 index f1acddb8..432af2dd 100644
 --- a/apps/desktop/scripts/prepare-dsh.ts
 +++ b/apps/desktop/scripts/prepare-dsh.ts
-@@ -38,7 +38,6 @@ import { verifyAppCastHelper } from './verify-app-cast-helper.ts'
- import { buildCuaAnimator } from './build-cua-animator.ts'
- import { verifyWindowsCuaHelper } from './verify-windows-cua-helper.ts'
+@@ -40,5 +40,4 @@
  import { downloadRuntimeNpmPackage } from '../../../scripts/primary-runtime/prepare.ts'
 -import { selectOfficeEngine } from '../../../scripts/libreoffice-packages.mjs'
  
